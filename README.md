@@ -38,13 +38,14 @@ Targets:
 | `--stop` | Stop-loss price (below entry = long, above = short) | required |
 | `--leverage` | Leverage used | 1 |
 | `--mmr` | Maintenance margin rate, % of notional | 0.5 |
+| `--fee` | Taker fee per side, % of notional (entry and exit) | 0 |
 
 ## How it works
 
 - Risk amount = `balance * risk%`
-- Position size = `risk amount / |entry - stop|`
+- Position size = `risk amount / (|entry - stop| + fee% * (entry + stop))`, so the loss at your stop **including entry and exit fees** equals the risk amount (with `--fee 0` this is just `risk amount / |entry - stop|`)
 - Margin = `notional / leverage`
-- Targets are `entry ± R * |entry - stop|`
+- Targets are `entry ± R * |entry - stop|`; with fees, the profit shown is net of entry and exit fees
 - Liquidation (isolated margin, estimate): `entry * (1 ∓ (1/leverage - mmr))`
 
 The liquidation price is only an approximation. Real exchanges differ in
