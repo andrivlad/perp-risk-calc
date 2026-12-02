@@ -19,6 +19,7 @@ function calcPosition({
   stop,
   leverage = 1,
   maintenanceMargin = 0.5, // percent of notional, exchange dependent
+  feePercent = 0, // taker fee per side, percent of notional
   targets = [1, 2, 3], // R multiples
 }) {
   const values = { balance, riskPercent, entry, stop, leverage };
@@ -30,12 +31,18 @@ function calcPosition({
   if (entry === stop) {
     throw new Error("entry and stop must be different");
   }
+  if (!Number.isFinite(feePercent) || feePercent < 0) {
+    throw new Error("feePercent must be zero or a positive number");
+  }
 
   const side = stop < entry ? "long" : "short";
   const direction = side === "long" ? 1 : -1;
   const riskAmount = (balance * riskPercent) / 100;
   const stopDistance = Math.abs(entry - stop);
-  const size = riskAmount / stopDistance; // units of the asset
+  const feeRate = feePercent / 100;
+  // Size so that loss at the stop PLUS entry and exit fees equals the risk amount.
+  const size = riskAmount / (stopDistance + feeRate * (entry + stop)); // units of the asset
+  const feesAtStop = feeRate * size * (entry + stop);
   const notional = size * entry;
   const margin = notional / leverage;
   const mmr = maintenanceMargin / 100;
@@ -60,11 +67,13 @@ function calcPosition({
     notional: round(notional, 2),
     margin: round(margin, 2),
     liquidation: round(liquidation, 4),
-    targets: targets.map((r) => ({
-      r,
-      price: round(entry + direction * r * stopDistance, 4),
-      profit: round(r * riskAmount, 2),
-    })),
+    feesAtStop: round(feesAtStop, 2),
+    targets: targets.map((r) => {
+      const price = entry + direction * r * stopDistance;
+      const gross = size * r * stopDistance;
+      const fees = feeRate * size * (entry + price);
+      return { r, price: round(price, 4), profit: round(gross - fees, 2) };
+    }),
     warnings,
   };
 }
@@ -78,8 +87,9 @@ function formatResult(result) {
     `Notional:         $${result.notional}`,
     `Margin required:  $${result.margin}`,
     `Est. liquidation: ${result.liquidation}`,
+    ...(result.feesAtStop > 0 ? [`Fees at stop:    $${result.feesAtStop} (included in risk)`] : []),
     "",
-    "Targets:",
+    result.feesAtStop > 0 ? "Targets (net of fees):" : "Targets:",
     ...result.targets.map((t) => `  ${t.r}R  @ ${t.price}  (+$${t.profit})`),
   ];
   if (result.warnings.length) {
@@ -90,22 +100,29 @@ function formatResult(result) {
 
 function main(argv) {
   const { parseArgs } = require("node:util");
-  const { values } = parseArgs({
-    args: argv,
-    options: {
-      balance: { type: "string" },
-      risk: { type: "string" },
-      entry: { type: "string" },
-      stop: { type: "string" },
-      leverage: { type: "string", default: "1" },
-      mmr: { type: "string", default: "0.5" },
-      help: { type: "boolean", short: "h" },
-    },
-  });
+  let values;
+  try {
+    ({ values } = parseArgs({
+      args: argv,
+      options: {
+        balance: { type: "string" },
+        risk: { type: "string" },
+        entry: { type: "string" },
+        stop: { type: "string" },
+        leverage: { type: "string", default: "1" },
+        mmr: { type: "string", default: "0.5" },
+        fee: { type: "string", default: "0" },
+        help: { type: "boolean", short: "h" },
+      },
+    }));
+  } catch (err) {
+    console.error(`Error: ${err.message.split("\n")[0]}`);
+    return 1;
+  }
 
   if (values.help || !values.balance) {
     console.log(
-      "Usage: node riskcalc.js --balance 1000 --risk 1 --entry 100 --stop 95 [--leverage 10] [--mmr 0.5]"
+      "Usage: node riskcalc.js --balance 1000 --risk 1 --entry 100 --stop 95 [--leverage 10] [--mmr 0.5] [--fee 0.05]"
     );
     return 0;
   }
@@ -118,6 +135,7 @@ function main(argv) {
       stop: Number(values.stop),
       leverage: Number(values.leverage),
       maintenanceMargin: Number(values.mmr),
+      feePercent: Number(values.fee),
     });
     console.log(formatResult(result));
     return 0;
