@@ -1,0 +1,12 @@
+{
+  "name": "perp-risk-calc",
+  "version": "1.0.0",
+  "description": "Position sizing and risk calculator for perpetual futures",
+  "main": "riskcalc.js",
+  "bin": { "perp-risk-calc": "riskcalc.js" },
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": { "node": ">=18.3" },
+  "license": "MIT"
+}
