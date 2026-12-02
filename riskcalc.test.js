@@ -52,3 +52,27 @@ test("rejects invalid input", () => {
   assert.throws(() => calcPosition({ ...base, balance: -5 }), /positive/);
   assert.throws(() => calcPosition({ ...base, entry: NaN }), /positive/);
 });
+
+test("fees are included in risk: loss at stop plus fees equals risk amount", () => {
+  const r = calcPosition({ ...base, feePercent: 0.1 });
+  const lossAtStop = r.size * 5 + r.feesAtStop;
+  assert.ok(Math.abs(lossAtStop - 10) < 0.01);
+  assert.ok(r.size < 2); // smaller than the fee-free size
+});
+
+test("target profit is reported net of fees", () => {
+  const free = calcPosition(base);
+  const withFees = calcPosition({ ...base, feePercent: 0.1 });
+  assert.ok(withFees.targets[0].profit < free.targets[0].profit);
+  assert.ok(withFees.targets[0].profit > 0);
+});
+
+test("zero fee keeps the original numbers", () => {
+  const r = calcPosition({ ...base, feePercent: 0 });
+  assert.equal(r.feesAtStop, 0);
+  assert.equal(r.size, 2);
+});
+
+test("rejects negative fee", () => {
+  assert.throws(() => calcPosition({ ...base, feePercent: -0.1 }), /feePercent/);
+});
